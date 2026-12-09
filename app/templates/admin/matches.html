@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block title %}Соответствия — saules_lite{% endblock %}
+
+{% block content %}
+<div class="card matches-page">
+  <h1 class="page-title">Соответствия</h1>
+  <p class="muted">
+    Сохранённые пары «название клиента → товар». Ошибочные пары можно удалить.
+  </p>
+
+  <form class="filters" method="get" action="{{ url_for('admin_matches.index') }}">
+    <label>Поиск
+      <input type="text" name="search" value="{{ query }}"
+             placeholder="Название или ШК">
+    </label>
+    <button type="submit" class="btn">Найти</button>
+    <a class="btn" href="{{ url_for('admin_matches.index') }}">Сбросить</a>
+  </form>
+
+  {% if rows %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>№</th>
+            <th>Дата</th>
+            <th>Название клиента</th>
+            <th>Товар</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>{{ row.id }}</td>
+              <td>{{ row.created_at }}</td>
+              <td>
+                <div class="raw-name">{{ row.raw_name }}</div>
+                <div class="normalized-name">{{ row.normalized_name }}</div>
+              </td>
+              <td>
+                <div>{{ row.product_name }}</div>
+                <div class="muted">ШК: {{ row.product_barcode or '—' }}</div>
+              </td>
+              <td>
+                <form method="post"
+                      action="{{ url_for('admin_matches.delete', match_id=row.id) }}">
+                  <button type="submit" class="btn btn-danger">Удалить</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">Соответствий нет.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Справочник — saules_lite{% endblock %}
+
+{% block content %}
+<div class="catalog-page">
+
+  <div class="card">
+    <h1 class="page-title">Справочник</h1>
+    <p class="muted">
+      Товаров в каталоге: {{ total }}. Загрузите xlsx с колонками
+      ШК, Наименование, Группа, Подгруппа, Фасовка (адрес опционален).
+    </p>
+    <form class="upload-form" method="post"
+          action="{{ url_for('admin_catalog.upload') }}"
+          enctype="multipart/form-data">
+      <input type="file" name="file" accept=".xlsx" required>
+      <button type="submit" class="btn btn-primary">Импортировать каталог</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="page-title">Товары</h2>
+    {% if rows %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ШК</th>
+              <th>Наименование</th>
+              <th>Группа</th>
+              <th>Подгруппа</th>
+              <th>Фасовка</th>
+              <th>Адрес</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td>{{ row.barcode or '—' }}</td>
+                <td>{{ row.name }}</td>
+                <td>{{ row.group_name or '' }}</td>
+                <td>{{ row.subgroup_name or '' }}</td>
+                <td>{{ row.packing or '' }}</td>
+                <td>{{ row.location_code or '—' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">Каталог пуст — загрузите файл.</p>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

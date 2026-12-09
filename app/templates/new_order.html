@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Новая заявка — saules_lite{% endblock %}
+
+{% block extra_css %}
+<style>
+  .new-order .form-row { margin-bottom: 16px; }
+  .new-order .form-label {
+    display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px;
+  }
+  .new-order .form-input,
+  .new-order .form-textarea {
+    width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: 14px; background: #fff; color: var(--text-main);
+  }
+  .new-order .form-textarea { min-height: 70px; resize: vertical; }
+  .new-order .file-row {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  }
+  .new-order .actions {
+    display: flex; justify-content: flex-end; gap: 12px; margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .new-order .divider {
+    border: none; border-top: 1px solid var(--border); margin: 26px 0 22px;
+  }
+  .new-order .section-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card new-order">
+  <h1 class="page-title">Новая заявка</h1>
+  <p class="muted">
+    Укажите клиента и загрузите файл. Дата, адрес и примечание не обязательны.
+  </p>
+
+  <form action="{{ url_for('orders_new.upload') }}" method="post"
+        enctype="multipart/form-data" autocomplete="off">
+    <div class="form-row">
+      <label class="form-label" for="client-input">Клиент</label>
+      <input type="text" name="client_name" id="client-input" class="form-input"
+             list="client-list" placeholder="Название клиента">
+      <datalist id="client-list">
+        {% for name in clients %}
+          <option value="{{ name }}"></option>
+        {% endfor %}
+      </datalist>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label" for="ship-date">Дата отгрузки</label>
+      <input type="date" name="shipment_date" id="ship-date" class="form-input">
+    </div>
+
+    <div class="form-row">
+      <label class="form-label" for="address-input">Адрес доставки</label>
+      <input type="text" name="address" id="address-input" class="form-input"
+             placeholder="Адрес">
+    </div>
+
+    <div class="form-row">
+      <label class="form-label" for="note-input">Примечание</label>
+      <textarea name="note" id="note-input" class="form-textarea"
+                placeholder="Детали, важные при доставке"></textarea>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label" for="file-input">Файл к заявке</label>
+      <div class="file-row">
+        <input type="file" name="file" id="file-input"
+               accept=".xlsx,.xls,.csv,.docx,.pdf{% if ai_enabled %},.jpg,.jpeg,.png,.webp{% endif %}">
+        <span class="muted">
+          XLSX, XLS, CSV, DOCX, PDF{% if ai_enabled %}, JPG, PNG, WEBP{% endif %}
+        </span>
+      </div>
+    </div>
+
+    {% if ai_enabled %}
+    <div class="form-row">
+      <label class="form-label" for="raw-text">Вставить текст сообщения</label>
+      <textarea name="raw_text" id="raw-text" class="form-textarea"
+                placeholder="Текст заявки из мессенджера — AI разберёт его в позиции"></textarea>
+    </div>
+    {% endif %}
+
+    <div class="actions">
+      <button type="submit" class="btn btn-primary"
+              formaction="{{ url_for('orders_new.upload') }}">
+        Загрузить файл →
+      </button>
+      {% if ai_enabled %}
+      <button type="submit" class="btn btn-primary"
+              formaction="{{ url_for('orders_new.from_text') }}">
+        Создать из текста →
+      </button>
+      {% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

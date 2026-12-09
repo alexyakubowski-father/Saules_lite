@@ -1,0 +1,13 @@
+[Unit]
+Description=saules_lite backup (SQLite + uploads)
+After=network.target
+
+[Service]
+Type=oneshot
+User=admin
+Group=admin
+WorkingDirectory=/home/admin/saules_lite
+EnvironmentFile=-/home/admin/saules_lite/.env
+ExecStart=/home/admin/saules_lite/deploy/backup.sh
+Nice=10
+IOSchedulingClass=idle

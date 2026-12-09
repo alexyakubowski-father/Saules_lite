@@ -1,0 +1,34 @@
+# Пример конфигурации Caddy v2 для saules_lite.
+#
+# ВАЖНО: этот файл НЕ применяется автоматически. Скопируйте его в
+# /etc/caddy/Caddyfile на сервере и перезагрузите Caddy (см. deploy/README.md,
+# раздел «Публичный доступ»).
+#
+# Домен example.org — заглушка. Замените его на свой.
+#
+# Хэш пароля ниже — заглушка (bcrypt-хэш известного пароля-заглушки),
+# чтобы пример проходил `caddy validate`. ОБЯЗАТЕЛЬНО замените его своим:
+#   caddy hash-password --plaintext 'ваш-пароль'
+# и подставьте результат вместо значения в блоке basic_auth.
+
+https://example.org {
+	# Basic auth (директива basic_auth, Caddy v2.8+). Пароль хранится только
+	# в виде bcrypt-хэша. Внутри приложения ролей и авторизации нет — доступ
+	# закрывается здесь, на уровне reverse proxy.
+	basic_auth {
+		admin $2a$14$occIzcIz3shEIoIX45Cd9OOrgbDpklAGGVBZYkoPZ.qvYUuVnKAlC
+	}
+
+	# Заголовки безопасности.
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		# HSTS: браузер запомнит требование HTTPS для этого домена на срок
+		# max-age. Включать осознанно — откат к HTTP после этого затруднён.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	# Приложение слушает локально (gunicorn, один воркер).
+	reverse_proxy 127.0.0.1:9120
+}

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Лист отбора №{{ order.number }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/print.css') }}">
+</head>
+<body class="pick-sheet-page">
+  <div class="pick-sheet-toolbar">
+    <button type="button" class="pick-sheet-print" onclick="window.print()">Печать</button>
+  </div>
+
+  <div class="pick-sheet">
+    <div class="ps-head">
+      <div class="ps-left">
+        <div class="ps-line">Клиент: {{ order.client_name or '—' }}</div>
+        <div class="ps-line">Адрес: {{ order.address or '—' }}</div>
+        <div class="ps-line">Дата отгрузки:
+          {%- if order.shipment_date and order.shipment_date|length == 10 -%}
+            {{ order.shipment_date[8:10] }}.{{ order.shipment_date[5:7] }}.{{ order.shipment_date[0:4] }}
+          {%- else -%}
+            {{ order.shipment_date or '—' }}
+          {%- endif -%}
+        </div>
+      </div>
+      <div class="ps-right">
+        <div class="ps-num">Заявка №{{ order.number }}</div>
+        <div class="ps-note">Лист отбора</div>
+      </div>
+    </div>
+
+    <table class="ps-table">
+      <colgroup>
+        <col class="ps-c-addr">
+        <col class="ps-c-bc">
+        <col class="ps-c-name">
+        <col class="ps-c-qty">
+        <col class="ps-c-mark">
+      </colgroup>
+      <thead>
+        <tr class="ps-gap"><th colspan="5"></th></tr>
+        <tr class="ps-cols">
+          <th>Адрес</th>
+          <th>Штрих-код</th>
+          <th>Наименование</th>
+          <th>Количество</th>
+          <th>Отметка</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for group in groups %}
+        <tr class="ps-zone"><td colspan="5">{{ group.label }}</td></tr>
+        {% for item in group['items'] %}
+        <tr>
+          <td class="ps-addr">{{ item.address }}</td>
+          <td class="ps-bc">{{ item.barcode }}</td>
+          <td class="ps-name">{{ item.name }}</td>
+          <td class="ps-qty">{{ item.qty }}</td>
+          <td class="ps-mark"></td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+
+        {% if unassigned %}
+        <tr class="ps-zone"><td colspan="5">Адрес не назначен</td></tr>
+        {% for item in unassigned %}
+        <tr>
+          <td class="ps-addr">{{ item.address }}</td>
+          <td class="ps-bc">{{ item.barcode }}</td>
+          <td class="ps-name">{{ item.name }}</td>
+          <td class="ps-qty">{{ item.qty }}</td>
+          <td class="ps-mark"></td>
+        </tr>
+        {% endfor %}
+        {% endif %}
+
+        <tr class="ps-total">
+          <td class="ps-total-label" colspan="3">Итого</td>
+          <td class="ps-qty">{{ total_qty }}</td>
+          <td class="ps-mark"></td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr class="ps-gap"><td colspan="5"></td></tr>
+      </tfoot>
+    </table>
+  </div>
+</body>
+</html>

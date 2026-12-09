@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Заявка №{{ state.order.number }} — saules_lite{% endblock %}
+
+{% block content %}
+{% set source_type = state.order.source_type %}
+{% set has_source = source_type in ('ai_image', 'ai_pdf', 'ai_text') %}
+<div class="order-draft" data-order-id="{{ state.order.id }}">
+  <div class="page-label">Заявка №{{ state.order.number }}</div>
+
+  <div class="flash-list" id="draft-flash"></div>
+
+  <div class="draft-layout{% if has_source %} has-source{% endif %}" id="draft-layout">
+    {% if has_source %}
+    <aside class="source-panel" id="source-panel">
+      <div class="source-panel-head">
+        <span class="source-panel-title">Исходник</span>
+        <button type="button" class="btn-icon" id="source-hide">Скрыть исходник</button>
+      </div>
+      <div class="source-panel-body">
+        {% if source_type == 'ai_image' %}
+        <div class="source-image-wrap" id="source-image-wrap">
+          <img class="source-image" id="source-image"
+               src="{{ url_for('orders.source', order_id=state.order.id) }}"
+               alt="Исходник заявки">
+        </div>
+        <div class="source-controls">
+          <button type="button" class="btn-icon" data-source-action="zoom-out"
+                  title="Уменьшить">−</button>
+          <button type="button" class="btn-icon" data-source-action="zoom-in"
+                  title="Увеличить">+</button>
+          <button type="button" class="btn-icon" data-source-action="rotate"
+                  title="Повернуть на 90°">Повернуть</button>
+        </div>
+        {% elif source_type == 'ai_pdf' %}
+        <iframe class="source-pdf"
+                src="{{ url_for('orders.source', order_id=state.order.id) }}"
+                title="Исходник заявки"></iframe>
+        {% elif source_type == 'ai_text' %}
+        <pre class="source-text">{{ state.order.raw_text }}</pre>
+        {% endif %}
+      </div>
+    </aside>
+    {% endif %}
+
+    <div class="draft-main">
+      <section class="card draft-header">
+        <h2>Данные заявки</h2>
+        <div class="draft-header-grid">
+          <label class="draft-field">Клиент
+            <input type="text" id="header-client"
+                   value="{{ state.order.client_name }}">
+          </label>
+          <label class="draft-field">Дата отгрузки
+            <input type="date" id="header-date"
+                   value="{{ state.order.shipment_date }}">
+          </label>
+          <label class="draft-field draft-field--wide">Адрес
+            <input type="text" id="header-address"
+                   value="{{ state.order.address }}">
+          </label>
+          <label class="draft-field draft-field--wide">Примечание
+            <textarea id="header-note" rows="2">{{ state.order.note }}</textarea>
+          </label>
+        </div>
+        <div class="draft-header-actions">
+          <button class="btn btn-primary" id="header-save">Сохранить шапку</button>
+        </div>
+      </section>
+
+      <div class="problem-banner" id="problems-banner"
+           {% if not state.blockers %}hidden{% endif %}>
+        <div class="problem-banner-title">Печать и экспорт заблокированы</div>
+        <ul class="problem-list" id="problems-list">
+          {% for blocker in state.blockers %}<li>{{ blocker.text }}</li>{% endfor %}
+        </ul>
+      </div>
+
+      <div class="parser-warnings" id="warnings-banner"
+           {% if not state.warnings %}hidden{% endif %}>
+        <div class="parser-warnings-title">Предупреждения</div>
+        <ul id="warnings-list">
+          {% for warning in state.warnings %}<li>{{ warning.text }}</li>{% endfor %}
+        </ul>
+      </div>
+
+      <section class="card">
+        <div class="draft-toolbar">
+          <div>
+            Позиций: <b id="stat-positions">{{ state.totals.positions }}</b>
+            &nbsp;·&nbsp; Единиц: <b id="stat-units">{{ state.totals.units }}</b>
+          </div>
+          {% if has_source %}
+          <button type="button" class="btn" id="source-show" hidden>Показать исходник</button>
+          {% endif %}
+        </div>
+
+        <div class="draft-table-wrap">
+          <table class="draft-table">
+            <thead>
+              <tr class="group-row">
+                <th class="col-num" rowspan="2">№</th>
+                <th colspan="3">Загружено из файла</th>
+                <th colspan="5">Обработано</th>
+              </tr>
+              <tr class="cols-row">
+                <th>Наименование клиента</th>
+                <th>Кол-во</th>
+                <th>ШК клиента</th>
+                <th>Наименование товара</th>
+                <th>ШК</th>
+                <th>Кол-во</th>
+                <th>Сопоставление</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="items-body">
+              {% for item in state['items'] %}
+              <tr class="item-row{% if item.is_problem and not item.is_removed %} problem-row{% endif %}{% if item.is_removed %} removed-row{% endif %}"
+                  data-item-id="{{ item.id }}"
+                  data-item-name="{{ item.product_name }}"
+                  data-item-barcode="{{ item.barcode }}"
+                  data-raw-name="{{ item.raw_name }}">
+                <td class="col-num">{{ loop.index }}</td>
+                <td class="src-cell">{{ item.raw_name or '—' }}</td>
+                <td class="src-cell">{{ item.raw_qty or '—' }}</td>
+                <td class="src-cell">{{ item.raw_barcode or '—' }}</td>
+                <td class="res-name">
+                  <span class="name-text">{{ item.product_name or item.raw_name or '(без названия)' }}</span>
+                  {% if item.candidate_name %}
+                  <div class="candidate-hint">Кандидат: {{ item.candidate_name }}{% if item.candidate_barcode %} ({{ item.candidate_barcode }}){% endif %}
+                    <button class="btn-icon" data-action="confirm-candidate"
+                            data-item-id="{{ item.id }}"
+                            title="Принять подсказку">Принять подсказку</button>
+                  </div>
+                  {% endif %}
+                  {% if not item.is_removed %}
+                  <span class="badges">
+                    {% if item.is_duplicate %}<span class="problem-badge">дубликат</span>{% endif %}
+                    {% if item.is_barcode_unknown %}<span class="problem-badge">ШК не найден</span>{% endif %}
+                    {% if item.is_unrecognized and not item.is_barcode_unknown %}<span class="problem-badge">не распознано</span>{% endif %}
+                    {% if item.is_zero_qty %}<span class="problem-badge">нулевое количество</span>{% endif %}
+                    {% if item.qty_note %}<span class="problem-badge">{{ item.qty_note }}</span>{% endif %}
+                  </span>
+                  {% endif %}
+                </td>
+                <td class="res-bc">{{ item.barcode or '—' }}</td>
+                <td class="res-qty">
+                  {% if item.is_removed %}
+                  <span class="qty-static">{{ item.ordered_qty }}</span>
+                  {% else %}
+                  <input type="number" class="qty-input" min="0"
+                         data-item-id="{{ item.id }}" value="{{ item.ordered_qty }}">
+                  {% endif %}
+                </td>
+                <td class="res-match">{{ item.match_label }}</td>
+                <td class="res-act">
+                  {% if item.is_removed %}
+                  <button class="btn-icon" data-action="restore" data-item-id="{{ item.id }}" title="Вернуть">↩</button>
+                  {% else %}
+                  <button class="btn-icon" data-action="choose" data-item-id="{{ item.id }}" title="Выбрать товар">✎</button>
+                  <button class="btn-icon" data-action="remove" data-item-id="{{ item.id }}" title="Удалить">✕</button>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <div class="empty-order" id="empty-order" {% if state['items'] %}hidden{% endif %}>
+            В заявке пока нет позиций.
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="product-modal" class="modal-overlay" hidden>
+    <div class="modal-content">
+      <h3>Выбрать товар</h3>
+      <div class="modal-raw" id="modal-raw-name"></div>
+      <div class="modal-error" id="modal-error" hidden></div>
+      <label class="draft-field">Поиск по каталогу
+        <input type="text" id="catalog-search" placeholder="Название или ШК…">
+      </label>
+      <select id="catalog-select" size="9"></select>
+      <label class="checkbox-label modal-remember">
+        <input type="checkbox" id="remember-match"> Запомнить соответствие
+      </label>
+      <div class="modal-actions">
+        <button class="btn" id="modal-cancel">Отмена</button>
+        <button class="btn btn-primary" id="modal-save">Сохранить</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="draft-config" type="application/json">{{ {'order_id': state.order.id}|tojson }}</script>
+<script id="draft-state" type="application/json">{{ state|tojson }}</script>
+<script src="{{ url_for('static', filename='js/order_draft.js') }}"></script>
+{% endblock %}

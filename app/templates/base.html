@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}saules_lite{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <a class="topbar-brand" href="{{ url_for('admin_catalog.index') }}">
+      <span class="brand-title">saules_lite</span>
+      <span class="brand-subtitle">Справочники и настройки</span>
+    </a>
+    <nav class="topnav">
+      <a class="nav-item {% if request.endpoint and request.endpoint.startswith('orders_new.') %}active{% endif %}"
+         href="{{ url_for('orders_new.new') }}">Новая заявка</a>
+      <a class="nav-item {% if request.endpoint and request.endpoint.startswith('orders.') %}active{% endif %}"
+         href="{{ url_for('orders.index') }}">Заявки</a>
+      <a class="nav-item {% if request.endpoint and request.endpoint.startswith('admin_catalog.') %}active{% endif %}"
+         href="{{ url_for('admin_catalog.index') }}">Справочник</a>
+      <a class="nav-item {% if request.endpoint and request.endpoint.startswith('admin_locations.') %}active{% endif %}"
+         href="{{ url_for('admin_locations.index') }}">Адреса</a>
+      <a class="nav-item {% if request.endpoint and request.endpoint.startswith('admin_matches.') %}active{% endif %}"
+         href="{{ url_for('admin_matches.index') }}">Соответствия</a>
+    </nav>
+  </header>
+
+  <main class="main-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-list">
+          {% for category, message in messages %}
+            <div class="flash flash--{{ category }}" role="alert">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

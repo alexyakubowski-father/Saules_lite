@@ -1,0 +1,209 @@
+{% extends 'base.html' %}
+{% block title %}Адреса — saules_lite{% endblock %}
+
+{% block content %}
+<div class="locations-page">
+
+  <div class="card">
+    <h1 class="page-title">Адреса и порядок обхода</h1>
+    <div class="locations-counter">
+      Размечено <strong>{{ assigned }}</strong> из <strong>{{ total }}</strong>
+    </div>
+
+    <form class="filters" method="get" action="{{ url_for('admin_locations.index') }}">
+      <label>Поиск
+        <input type="text" name="search" value="{{ filters.search }}"
+               placeholder="ШК или название">
+      </label>
+      <label class="checkbox-label">
+        <input type="checkbox" name="unassigned" value="1"
+               {% if filters.only_unassigned %}checked{% endif %}>
+        Без адреса
+      </label>
+      <button type="submit" class="btn">Показать</button>
+      <a class="btn" href="{{ url_for('admin_locations.index') }}">Сбросить</a>
+    </form>
+
+    <div class="toolbar">
+      <a class="btn" href="{{ url_for('admin_locations.export') }}">Выгрузить Excel</a>
+      <form method="post" action="{{ url_for('admin_locations.import_view') }}"
+            enctype="multipart/form-data" class="inline-form">
+        <input type="file" name="file" accept=".xlsx" required>
+        <button type="submit" class="btn">Загрузить и просмотреть</button>
+      </form>
+    </div>
+
+    <form id="bulk-form" class="bulk-form" method="post"
+          action="{{ url_for('admin_locations.assign_bulk') }}">
+      <input type="text" name="code" placeholder="Адрес, например A12"
+             autocomplete="off">
+      <button type="submit" class="btn btn-primary">Назначить отмеченным</button>
+      <span class="muted">Пустой адрес очищает адрес у отмеченных товаров.</span>
+    </form>
+  </div>
+
+  {% if preview %}
+  <div class="card">
+    <h2 class="page-title">Предпросмотр импорта: {{ source_name }}</h2>
+    <p>
+      Изменений: <strong>{{ preview.changes|length }}</strong>,
+      ошибок: <strong>{{ preview.errors|length }}</strong>.
+      Ошибочные строки не применяются.
+    </p>
+
+    {% if preview.changes %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Строка</th><th>ШК</th><th>Наименование</th>
+              <th>Было</th><th>Станет</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for change in preview.changes %}
+              <tr>
+                <td>{{ change.row_number }}</td>
+                <td>{{ change.barcode }}</td>
+                <td>{{ change.name }}</td>
+                <td>{{ change.old_code or '—' }}</td>
+                <td>{{ change.new_code or '—' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+
+    {% if preview.errors %}
+      <h3>Ошибки по строкам</h3>
+      <div class="table-wrap error-list">
+        <table>
+          <thead>
+            <tr><th>Строка</th><th>ШК</th><th>Ошибка</th></tr>
+          </thead>
+          <tbody>
+            {% for error in preview.errors %}
+              <tr>
+                <td>{{ error.row_number }}</td>
+                <td>{{ error.barcode or '—' }}</td>
+                <td>{{ error.message }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('admin_locations.import_apply') }}">
+      <input type="hidden" name="upload_id" value="{{ upload_id }}">
+      <button type="submit" class="btn btn-primary">Применить изменения</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th>ШК</th>
+            <th>Наименование</th>
+            <th>Фасовка</th>
+            <th>Адрес<span class="address-hint">буква A–Z и число, напр. A12</span></th>
+            <th>Зона</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr data-product-id="{{ row.id }}">
+              <td>
+                <input type="checkbox" name="product_ids" value="{{ row.id }}"
+                       form="bulk-form">
+              </td>
+              <td>{{ row.barcode or '' }}</td>
+              <td>{{ row.name }}</td>
+              <td>{{ row.packing or '' }}</td>
+              <td>
+                <input type="text" class="address-input"
+                       data-product-id="{{ row.id }}"
+                       data-saved="{{ row.location_code or '' }}"
+                       value="{{ row.location_code or '' }}"
+                       placeholder="A12" autocomplete="off">
+                <span class="row-error" data-error-for="{{ row.id }}"></span>
+              </td>
+              <td>{{ row.location_zone or '' }}</td>
+            </tr>
+          {% endfor %}
+          {% if not rows %}
+            <tr><td colspan="6" class="muted">Нет товаров под выбранные фильтры.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card zone-order">
+    <h2 class="page-title">Порядок обхода зон</h2>
+    <p class="muted">Меньшее число — раньше. Пустое значение — зона в конце по имени.</p>
+    <form method="post" action="{{ url_for('admin_locations.zones') }}">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Зона</th><th>Порядок</th><th>Адресов</th></tr>
+          </thead>
+          <tbody>
+            {% for zone in zones %}
+              <tr>
+                <td>
+                  {{ zone.zone }}
+                  <input type="hidden" name="zone" value="{{ zone.zone }}">
+                </td>
+                <td>
+                  <input type="number" name="order" min="0"
+                         value="{{ zone.sort_order if zone.sort_order is not none else '' }}">
+                </td>
+                <td>{{ zone.count }}</td>
+              </tr>
+            {% endfor %}
+            {% if not zones %}
+              <tr><td colspan="3" class="muted">Зоны не заданы.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+      <button type="submit" class="btn btn-primary">Сохранить порядок</button>
+    </form>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Enter в поле адреса сохраняет его сразу через JSON-маршрут.
+  document.querySelectorAll('.address-input').forEach(function (input) {
+    input.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      var productId = input.dataset.productId;
+      var errorEl = document.querySelector('[data-error-for="' + productId + '"]');
+      fetch('{{ url_for("admin_locations.assign") }}', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({product_id: productId, code: input.value})
+      }).then(function (response) {
+        return response.json().then(function (data) {
+          if (!response.ok) throw new Error(data.error || 'Ошибка');
+          input.dataset.saved = data.code;
+          input.value = data.code;
+          if (errorEl) errorEl.textContent = '';
+        });
+      }).catch(function (error) {
+        if (errorEl) errorEl.textContent = error.message;
+      });
+    });
+  });
+</script>
+{% endblock %}
