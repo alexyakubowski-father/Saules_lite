@@ -4,6 +4,7 @@ from app.blueprints.admin.locations import bp as admin_locations_bp
 from app.blueprints.admin.matches import bp as admin_matches_bp
 from app.blueprints.orders import bp as orders_bp
 from app.blueprints.orders_new import bp as orders_new_bp
+from app.blueprints.settings import bp as settings_bp
 
 
 def get_blueprints():
@@ -14,4 +15,5 @@ def get_blueprints():
         admin_matches_bp,
         orders_new_bp,
         orders_bp,
+        settings_bp,
     ]

@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Что уйдёт в ИИ — {{ filename }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .ai-confirm .subtitle {
+    color: var(--text-muted); font-size: 13px; margin-bottom: 16px;
+  }
+  .ai-confirm .hint {
+    font-size: 14px; line-height: 1.6; color: #374151; background: #f9fafb;
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 18px;
+  }
+  .ai-confirm .ai-warning {
+    color: #92400e; font-size: 14px; margin-bottom: 18px;
+    background: #fef3c7; border: 1px solid #fde68a;
+    padding: 10px 12px; border-radius: 8px;
+  }
+  .ai-confirm .ai-error {
+    color: #991b1b; font-size: 14px; margin-bottom: 16px;
+    background: #fee2e2; border: 1px solid #fecaca;
+    padding: 10px 12px; border-radius: 8px;
+  }
+  .ai-confirm .columns-title,
+  .ai-confirm .preview-title {
+    font-size: 14px; font-weight: 600; margin-bottom: 10px;
+  }
+  .ai-confirm .columns {
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 22px; background: #f9fafb;
+  }
+  .ai-confirm .column-item {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 14px; padding: 6px 0; cursor: pointer;
+  }
+  .ai-confirm .column-item input { flex-shrink: 0; }
+  .ai-confirm .price-mark {
+    font-size: 12px; color: #92400e; background: #fef3c7;
+    border: 1px solid #fde68a; border-radius: 6px; padding: 2px 6px;
+  }
+  .ai-confirm .preview-wrap {
+    overflow-x: auto; border: 1px solid #cbd5e1; border-radius: 8px;
+    margin-bottom: 22px;
+  }
+  .ai-confirm .preview-wrap table {
+    border-collapse: collapse; width: 100%; font-size: 13px;
+  }
+  .ai-confirm .preview-wrap th,
+  .ai-confirm .preview-wrap td {
+    border: 1px solid #eef2f7; padding: 7px 9px;
+    text-align: left; white-space: nowrap;
+  }
+  .ai-confirm .preview-wrap th {
+    background: #eef2f7; color: #111827; font-weight: 700;
+  }
+  .ai-confirm .preview-note {
+    font-size: 12px; color: var(--text-muted); padding: 8px 10px;
+  }
+  .ai-confirm .preview-empty {
+    font-size: 13px; color: #991b1b; padding: 12px 14px;
+  }
+  .ai-confirm .actions {
+    display: flex; justify-content: space-between; gap: 12px;
+    padding-top: 20px; margin-top: 22px; border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .ai-confirm .btn {
+    padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500;
+    cursor: pointer; border: 1px solid transparent; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .ai-confirm .btn-primary { background: #059669; color: #fff; }
+  .ai-confirm .btn-primary:hover { background: #047857; }
+  .ai-confirm .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+  .ai-confirm[hidden],
+  .ai-confirm [hidden] { display: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card ai-confirm">
+  <h1 class="page-title">Что уйдёт в ИИ</h1>
+  <div class="subtitle">{{ filename }} · клиент: {{ client_name or '—' }}</div>
+
+  {% if error %}
+    <div class="ai-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <div class="hint">
+    Проверьте колонки, которые будут отправлены на распознавание.
+    Колонки с ценами и суммами по умолчанию отключены — включите их,
+    только если это действительно нужно.
+  </div>
+
+  <div class="ai-warning">
+    ⚠ Данные уходят внешнему провайдеру ИИ. Шапка документа и строки
+    после «Итого» не отправляются.
+  </div>
+
+  <form id="ai-confirm-form" action="{{ url_for('orders_new.ai_send') }}"
+        method="post" autocomplete="off">
+    <input type="hidden" name="upload_id" value="{{ upload_id }}">
+    <input type="hidden" name="client_name" value="{{ client_name or '' }}">
+    <input type="hidden" name="shipment_date"
+           value="{{ header_fields.shipment_date or '' }}">
+    <input type="hidden" name="address" value="{{ header_fields.address or '' }}">
+    <input type="hidden" name="note" value="{{ header_fields.note or '' }}">
+
+    <div class="columns">
+      <div class="columns-title">Колонки таблицы</div>
+      {% for col in columns %}
+      <label class="column-item">
+        <input type="checkbox" name="columns" value="{{ col.index }}"
+               {% if col.index in selected %}checked{% endif %}>
+        <span>{{ col.label }}</span>
+        {% if col.is_price %}
+        <span class="price-mark">цена/сумма — по умолчанию не отправляется</span>
+        {% endif %}
+      </label>
+      {% endfor %}
+    </div>
+
+    <div class="preview-title">
+      Предпросмотр первых строк (только включённые колонки)
+    </div>
+    <div class="preview-wrap" id="ai-preview"></div>
+
+    <div class="actions">
+      <a class="btn" href="{{ cancel_url }}">Отмена</a>
+      <button type="submit" class="btn btn-primary" id="ai-send-btn">
+        Отправить в ИИ →
+      </button>
+    </div>
+  </form>
+</div>
+
+<script id="ai-confirm-data" type="application/json">{{ confirm_data|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/ai_confirm.js') }}"></script>
+{% endblock %}

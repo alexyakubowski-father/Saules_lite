@@ -172,6 +172,19 @@ def item_confirm_candidate(order_id, item_id):
     return _run(lambda: order_edit.confirm_candidate(order_id, item_id))
 
 
+@bp.route('/order/<int:order_id>/items/<int:item_id>/ai-confirm',
+          methods=['POST'])
+def item_ai_confirm(order_id, item_id):
+    """Подтвердить строку ИИ (`ai_confirmed=1`)."""
+    return _run(lambda: order_edit.confirm_item(order_id, item_id))
+
+
+@bp.route('/order/<int:order_id>/ai-confirm-matched', methods=['POST'])
+def ai_confirm_matched(order_id):
+    """Подтвердить все совпавшие строки ИИ (`ai_check='match'`)."""
+    return _run(lambda: order_edit.confirm_all_matched(order_id))
+
+
 @bp.route('/order/<int:order_id>/items/<int:item_id>/remove',
           methods=['POST'])
 def item_remove(order_id, item_id):

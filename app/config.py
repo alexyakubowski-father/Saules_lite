@@ -11,7 +11,7 @@ LOG_LEVELS = ('DEBUG', 'INFO', 'WARNING', 'ERROR')
 DEFAULT_LOG_FILE = paths.BASE_DIR / 'logs' / 'app.log'
 
 DEFAULT_AI_BASE_URL = 'https://openrouter.ai/api/v1'
-DEFAULT_AI_MODEL = 'google/gemini-2.5-flash'
+DEFAULT_AI_MODEL = 'google/gemini-3.8-flash'
 DEFAULT_AI_TIMEOUT = 45
 DEFAULT_AI_MAX_PAGES = 10
 

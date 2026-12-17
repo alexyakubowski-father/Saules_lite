@@ -71,6 +71,11 @@ def _active(items):
     return [item for item in (items or ()) if not _is_removed(item)]
 
 
+def _is_ai_order(order):
+    """True, если заявка создана из ИИ-источника."""
+    return _text(_get(order, 'source_type', 'table')) not in ('', 'table')
+
+
 def blockers(order, items):
     """Список блокеров отправки: `{'code', 'text', ...}`.
 
@@ -111,6 +116,15 @@ def blockers(order, items):
                 'unrecognized',
                 f'Строка {line_no}: позиция не распознана '
                 f'(метод: {method})',
+                item_ids=item_ids, line_nos=[line_no],
+            ))
+
+        # Любая активная строка ИИ-источника требует подтверждения
+        # человеком, даже при совпадении ШК и названия.
+        if _is_ai_order(order) and not _int(_get(item, 'ai_confirmed', 0)):
+            result.append(_issue(
+                'ai_unconfirmed',
+                f'Строка {line_no}: строка ИИ требует подтверждения',
                 item_ids=item_ids, line_nos=[line_no],
             ))
 

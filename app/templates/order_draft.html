@@ -1,6 +1,54 @@
 {% extends "base.html" %}
 {% block title %}Заявка №{{ state.order.number }} — saules_lite{% endblock %}
 
+{% block extra_css %}
+<style>
+  .order-draft .draft-table .ai-row { background: #eff6ff; }
+  .order-draft .draft-table .ai-unconfirmed-row { background: #fef9c3; }
+  .order-draft .ai-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1e40af;
+    font-size: 11px;
+  }
+  .order-draft .ai-check-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #075985;
+    font-size: 11px;
+  }
+  .order-draft .ai-check-badge.ai-check-mismatch {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+  .order-draft .ai-check-badge.ai-check-name_candidate {
+    background: #fef3c7;
+    color: #92400e;
+  }
+  .order-draft .ai-check-badge.ai-check-none {
+    background: #f3f4f6;
+    color: #374151;
+  }
+  .order-draft .ai-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .order-draft .ai-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 {% set source_type = state.order.source_type %}
 {% set has_source = source_type in ('ai_image', 'ai_pdf', 'ai_text') %}
@@ -89,9 +137,17 @@
             Позиций: <b id="stat-positions">{{ state.totals.positions }}</b>
             &nbsp;·&nbsp; Единиц: <b id="stat-units">{{ state.totals.units }}</b>
           </div>
-          {% if has_source %}
-          <button type="button" class="btn" id="source-show" hidden>Показать исходник</button>
-          {% endif %}
+          <div class="ai-toolbar">
+            {% if source_type != 'table' %}
+            <label class="ai-filter">
+              <input type="checkbox" id="ai-only-filter"> Показать только строки ИИ
+            </label>
+            <button type="button" class="btn-icon" id="ai-confirm-matched">Подтвердить все совпавшие</button>
+            {% endif %}
+            {% if has_source %}
+            <button type="button" class="btn" id="source-show" hidden>Показать исходник</button>
+            {% endif %}
+          </div>
         </div>
 
         <div class="draft-table-wrap">
@@ -115,11 +171,14 @@
             </thead>
             <tbody id="items-body">
               {% for item in state['items'] %}
-              <tr class="item-row{% if item.is_problem and not item.is_removed %} problem-row{% endif %}{% if item.is_removed %} removed-row{% endif %}"
+              <tr class="item-row{% if item.is_problem and not item.is_removed %} problem-row{% endif %}{% if item.is_removed %} removed-row{% endif %}{% if item.is_ai %} ai-row{% endif %}{% if item.is_ai_unconfirmed %} ai-unconfirmed-row{% endif %}"
                   data-item-id="{{ item.id }}"
                   data-item-name="{{ item.product_name }}"
                   data-item-barcode="{{ item.barcode }}"
-                  data-raw-name="{{ item.raw_name }}">
+                  data-raw-name="{{ item.raw_name }}"
+                  data-is-ai="{{ 1 if item.is_ai else 0 }}"
+                  data-ai-check="{{ item.ai_check }}"
+                  data-ai-confirmed="{{ 1 if item.ai_confirmed else 0 }}">
                 <td class="col-num">{{ loop.index }}</td>
                 <td class="src-cell">{{ item.raw_name or '—' }}</td>
                 <td class="src-cell">{{ item.raw_qty or '—' }}</td>
@@ -135,6 +194,9 @@
                   {% endif %}
                   {% if not item.is_removed %}
                   <span class="badges">
+                    {% if item.is_ai %}<span class="ai-badge">распознано ИИ</span>{% endif %}
+                    {% if item.ai_check_label %}<span class="ai-check-badge ai-check-{{ item.ai_check or 'none' }}">{{ item.ai_check_label }}</span>{% endif %}
+                    {% if item.is_ai_unconfirmed %}<span class="problem-badge">требует подтверждения</span>{% endif %}
                     {% if item.is_duplicate %}<span class="problem-badge">дубликат</span>{% endif %}
                     {% if item.is_barcode_unknown %}<span class="problem-badge">ШК не найден</span>{% endif %}
                     {% if item.is_unrecognized and not item.is_barcode_unknown %}<span class="problem-badge">не распознано</span>{% endif %}
@@ -157,6 +219,9 @@
                   {% if item.is_removed %}
                   <button class="btn-icon" data-action="restore" data-item-id="{{ item.id }}" title="Вернуть">↩</button>
                   {% else %}
+                  {% if item.is_ai and not item.ai_confirmed %}
+                  <button class="btn-icon" data-action="ai-confirm" data-item-id="{{ item.id }}" title="Подтвердить строку ИИ">Подтвердить</button>
+                  {% endif %}
                   <button class="btn-icon" data-action="choose" data-item-id="{{ item.id }}" title="Выбрать товар">✎</button>
                   <button class="btn-icon" data-action="remove" data-item-id="{{ item.id }}" title="Удалить">✕</button>
                   {% endif %}

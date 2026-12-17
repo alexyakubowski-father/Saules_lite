@@ -51,6 +51,13 @@ MATCH_LABELS = {
     'manual': 'выбрано вручную',
 }
 
+AI_CHECK_LABELS = {
+    'match': 'Распознано ИИ: ШК и название совпадают',
+    'mismatch': 'Распознано ИИ: ШК и название расходятся',
+    'name_candidate': 'Распознано ИИ: кандидат по названию',
+    'none': 'Не распознано',
+}
+
 
 def _clean(value):
     """Строка без пробелов по краям; пустая -> None."""
@@ -74,11 +81,12 @@ def _load_item(conn, order_id, item_id):
     return item
 
 
-def _decorate(items):
+def _decorate(items, is_ai_order=False):
     """Флаги проблем по активным позициям (SPEC §2 п.5).
 
     Удалённые позиции в проверках не участвуют. Дубликаты считаются по
-    `barcode_snapshot`; fuzzy- и AI-кандидат товаром не являются.
+    `barcode_snapshot`; fuzzy- и AI-кандидат товаром не являются. Для
+    заявок из ИИ-источника неподтверждённая активная строка — проблема.
     """
     active = [item for item in items if not item.is_removed]
     barcode_counts = {}
@@ -97,6 +105,8 @@ def _decorate(items):
             'is_unrecognized': False,
             'is_barcode_unknown': False,
             'is_suspicious': False,
+            'is_ai': bool(is_ai_order),
+            'is_ai_unconfirmed': False,
         }
         if not item.is_removed:
             quantity = item.ordered_qty or 0
@@ -114,6 +124,9 @@ def _decorate(items):
                 flags['is_unrecognized'] = True
             if item.match_method == 'barcode_unknown':
                 flags['is_barcode_unknown'] = True
+            if is_ai_order and not item.ai_confirmed:
+                flags['is_problem'] = True
+                flags['is_ai_unconfirmed'] = True
             barcode = item.barcode_snapshot
             if barcode and barcode_counts.get(barcode, 0) > 1:
                 flags['is_problem'] = True
@@ -124,6 +137,10 @@ def _decorate(items):
 
 def _item_state(item, flags):
     """Поля позиции для страницы и JSON."""
+    ai_check = item.ai_check or ''
+    ai_check_label = AI_CHECK_LABELS.get(
+        ai_check, 'Не распознано' if flags.get('is_ai') else '',
+    )
     return {
         'id': item.id,
         'line_no': item.line_no,
@@ -141,6 +158,9 @@ def _item_state(item, flags):
         'candidate_barcode': item.candidate_barcode or '',
         'candidate_name': item.candidate_name or '',
         'qty_note': item.qty_note or '',
+        'ai_check': ai_check,
+        'ai_check_label': ai_check_label,
+        'ai_confirmed': bool(item.ai_confirmed),
         'is_removed': bool(item.is_removed),
         **flags,
     }
@@ -148,7 +168,8 @@ def _item_state(item, flags):
 
 def _state(conn, order, items):
     """Состояние заявки для страницы и JSON-ответов."""
-    decorated = _decorate(items)
+    is_ai_order = (order.source_type or 'table') != 'table'
+    decorated = _decorate(items, is_ai_order=is_ai_order)
     item_states = [_item_state(item, flags) for item, flags in decorated]
     active = [state for state in item_states if not state['is_removed']]
 
@@ -159,6 +180,7 @@ def _state(conn, order, items):
         'suspicious': sum(1 for s in active if s['is_suspicious']),
         'zeros': sum(1 for s in active if s['is_zero_qty']),
         'qty_notes': sum(1 for s in active if s['is_qty_note']),
+        'ai_unconfirmed': sum(1 for s in active if s['is_ai_unconfirmed']),
     }
     problems['total'] = sum(1 for s in active if s['is_problem'])
 
@@ -275,6 +297,7 @@ def set_item_product(order_id, item_id, product_id, remember=False,
             product_name_snapshot=product.name,
             barcode_snapshot=product.barcode,
             match_method='manual',
+            ai_confirmed=1,
         )
 
         remember_result = None
@@ -313,7 +336,34 @@ def confirm_candidate(order_id, item_id, engine=None):
             match_method='manual',
             candidate_barcode=None,
             candidate_name=None,
+            ai_confirmed=1,
         )
+        items = order_items_data.list_items(conn, order_id)
+        return _state(conn, order, items)
+
+
+def confirm_item(order_id, item_id, engine=None):
+    """Подтвердить строку ИИ: `ai_confirmed=1`."""
+    engine = engine or get_engine()
+    with transaction(engine) as conn:
+        order = _load_order(conn, order_id)
+        item = _load_item(conn, order_id, item_id)
+        if not item.ai_confirmed:
+            order_items_data.update_item_ai_confirmed(conn, item_id, 1)
+        items = order_items_data.list_items(conn, order_id)
+        return _state(conn, order, items)
+
+
+def confirm_all_matched(order_id, engine=None):
+    """Подтвердить все активные строки ИИ с `ai_check='match'`.
+
+    Строки с `mismatch`, `name_candidate` и `none` не подтверждаются:
+    они требуют ручной проверки.
+    """
+    engine = engine or get_engine()
+    with transaction(engine) as conn:
+        order = _load_order(conn, order_id)
+        order_items_data.confirm_ai_matched(conn, order_id)
         items = order_items_data.list_items(conn, order_id)
         return _state(conn, order, items)
 

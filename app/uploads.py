@@ -21,7 +21,10 @@ from pathlib import Path
 from flask import current_app, has_app_context
 from app.clock import now as clock_now, TIME_FORMAT
 
-ALLOWED_EXTENSIONS = frozenset({'.xlsx', '.xls', '.csv', '.docx', '.pdf'})
+ALLOWED_EXTENSIONS = frozenset({
+    '.xlsx', '.xls', '.csv', '.docx', '.pdf',
+    '.jpg', '.jpeg', '.png', '.webp',
+})
 DEFAULT_MAX_BYTES = 20 * 1024 * 1024  # 20 МБ
 DEFAULT_TTL_HOURS = 24
 CHUNK_SIZE = 1024 * 1024

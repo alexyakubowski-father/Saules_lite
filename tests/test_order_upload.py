@@ -1,10 +1,12 @@
 """Тесты загрузки заявки: разметка, создание, архив и AI-ветки."""
+import json
 import re
 from io import BytesIO
 from pathlib import Path
 
 import pytest
 from openpyxl import Workbook
+from PIL import Image
 
 from app import create_app
 from app.data import orders as orders_repo
@@ -139,11 +141,25 @@ def test_image_ai_enabled_creates_order(app_ai, monkeypatch):
         }],
     )
     client = app_ai.test_client()
+    image = BytesIO()
+    Image.new('RGB', (200, 150), 'white').save(image, format='PNG')
+    image.seek(0)
 
-    response = client.post('/order/upload', data={
+    uploaded = client.post('/order/upload', data={
         'client_name': 'ООО Тест',
-        'file': (BytesIO(b'fake'), 'scan.png'),
+        'file': (image, 'scan.png'),
     }, content_type='multipart/form-data')
+    assert uploaded.status_code == 200
+    upload_id = _upload_id(uploaded.get_data(as_text=True))
+
+    response = client.post('/order/crop', data={
+        'upload_id': upload_id,
+        'client_name': 'ООО Тест',
+        'selection': json.dumps({'pages': [{
+            'page': 0,
+            'rect': {'x': 0, 'y': 0, 'w': 1, 'h': 1},
+        }]}),
+    })
 
     assert response.status_code == 302
     with get_engine(app_ai).connect() as conn:

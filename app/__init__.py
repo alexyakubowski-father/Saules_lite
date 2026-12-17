@@ -1,5 +1,5 @@
 """Пакет saules_lite: фабрика приложения."""
-from flask import Flask
+from flask import Flask, redirect, url_for
 
 from app.blueprints import get_blueprints
 from app.cli import register_cli as register_uploads_cli
@@ -26,6 +26,11 @@ def create_app(overrides=None):
 
     for blueprint in get_blueprints():
         app.register_blueprint(blueprint)
+
+    @app.route('/')
+    def index():
+        """Корень: сразу на форму новой заявки."""
+        return redirect(url_for('orders_new.new'))
 
     @app.route('/health')
     def health():

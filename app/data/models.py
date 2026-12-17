@@ -1,4 +1,4 @@
-"""Схема БД (SQLAlchemy Core): 6 таблиц saules_lite.
+"""Схема БД (SQLAlchemy Core): 7 таблиц saules_lite.
 
 Время — TEXT `YYYY-MM-DD HH:MM:SS` из `app.clock.now()`. Булевы — INTEGER 0/1.
 Все CHECK/FK/UNIQUE именованные: так схему проще читать и мигрировать.
@@ -126,12 +126,22 @@ order_items = Table(
     ),
     Column('candidate_barcode', Text),
     Column('candidate_name', Text),
+    Column('ai_check', Text),
+    Column('ai_confirmed', Integer, nullable=False, server_default=text('0')),
     Column('is_removed', Integer, nullable=False, server_default=text('0')),
     CheckConstraint(
         "match_method IN "
         "('barcode','name_exact','ai_hint','fuzzy_hint','barcode_unknown',"
         "'unknown','manual')",
         name='ck_order_items_match_method',
+    ),
+    CheckConstraint(
+        "ai_check IS NULL OR ai_check IN "
+        "('match','mismatch','name_candidate','none')",
+        name='ck_order_items_ai_check',
+    ),
+    CheckConstraint(
+        'ai_confirmed IN (0, 1)', name='ck_order_items_ai_confirmed',
     ),
     CheckConstraint('is_removed IN (0, 1)', name='ck_order_items_is_removed'),
 )
@@ -144,4 +154,13 @@ order_counters = Table(
     'order_counters', metadata,
     Column('year', Integer, primary_key=True),
     Column('last_seq', Integer, nullable=False, server_default=text('0')),
+)
+
+# --- настройки приложения --------------------------------------------------
+
+settings = Table(
+    'settings', metadata,
+    Column('key', Text, primary_key=True),
+    Column('value', Text),
+    Column('updated_at', Text),
 )

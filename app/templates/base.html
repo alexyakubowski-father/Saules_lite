@@ -24,6 +24,8 @@
          href="{{ url_for('admin_locations.index') }}">Адреса</a>
       <a class="nav-item {% if request.endpoint and request.endpoint.startswith('admin_matches.') %}active{% endif %}"
          href="{{ url_for('admin_matches.index') }}">Соответствия</a>
+      <a class="nav-item {% if request.endpoint and request.endpoint.startswith('settings.') %}active{% endif %}"
+         href="{{ url_for('settings.index') }}">Настройки</a>
     </nav>
   </header>
 

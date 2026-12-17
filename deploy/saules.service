@@ -7,7 +7,10 @@ User=admin
 Group=admin
 WorkingDirectory=/home/admin/saules_lite
 EnvironmentFile=/home/admin/saules_lite/.env
-ExecStart=/home/admin/saules_lite/venv/bin/gunicorn --workers 1 --threads 4 --bind 127.0.0.1:9120 'app:create_app()'
+# Таймаут ИИ по умолчанию 45 с (AI_TIMEOUT), администратор может его увеличить.
+# Запрос к ИИ синхронный и занимает поток; умолчание gunicorn 30 с обрывало воркер.
+# Если AI_TIMEOUT поднимется выше ~100 с, увеличьте --timeout с запасом.
+ExecStart=/home/admin/saules_lite/venv/bin/gunicorn --workers 1 --threads 4 --timeout 120 --graceful-timeout 30 --bind 127.0.0.1:9120 'app:create_app()'
 Restart=on-failure
 RestartSec=3
 

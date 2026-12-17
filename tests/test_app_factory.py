@@ -38,3 +38,15 @@ def test_app_health(tmp_path):
     resp = client.get('/health')
     assert resp.status_code == 200
     assert resp.get_data(as_text=True) == 'ok'
+
+
+def test_root_redirects_to_new_order(tmp_path):
+    app = create_app(overrides={
+        'SECRET_KEY': 'test-secret',
+        'DB_PATH': str(tmp_path / 'lite.db'),
+        'UPLOAD_DIR': str(tmp_path / 'uploads'),
+        'LOG_FILE': str(tmp_path / 'app.log'),
+    })
+    resp = app.test_client().get('/')
+    assert resp.status_code == 302
+    assert resp.headers['Location'].endswith('/order/new')

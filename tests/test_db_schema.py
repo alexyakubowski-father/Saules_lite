@@ -1,11 +1,11 @@
-"""Тесты схемы БД: 6 таблиц, user_version, ограничения и нумерация заявок."""
+"""Тесты схемы БД: 7 таблиц, user_version, ограничения и нумерация заявок."""
 import pytest
 from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
 from app import create_app
 from app.data import counters
-from app.data.db import get_engine, transaction
+from app.data.db import get_engine, init_db, transaction
 
 
 @pytest.fixture()
@@ -18,12 +18,12 @@ def app(tmp_path):
     })
 
 
-def test_six_tables_created(app):
+def test_tables_created(app):
     engine = get_engine(app)
     names = set(inspect(engine).get_table_names())
     assert names == {
         'locations', 'products', 'name_matches',
-        'orders', 'order_items', 'order_counters',
+        'orders', 'order_items', 'order_counters', 'settings',
     }
 
 
@@ -77,3 +77,80 @@ def test_next_order_number(app):
     assert first == '261209-0001'
     assert second == '261209-0002'
     assert next_year == '270102-0001'
+
+
+def test_order_items_ai_fields_and_checks(app):
+    engine = get_engine(app)
+    columns = {
+        row['name'] for row in inspect(engine).get_columns('order_items')
+    }
+    assert {'ai_check', 'ai_confirmed'} <= columns
+
+    with transaction(engine) as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO orders (number, created_at) "
+            "VALUES ('X-2', '2026-01-01 00:00:00')"
+        )
+        order_id = conn.exec_driver_sql('SELECT last_insert_rowid()').scalar()
+        conn.exec_driver_sql(
+            "INSERT INTO order_items "
+            "(order_id, line_no, ai_check, ai_confirmed) "
+            "VALUES (?, 1, 'match', 1)",
+            (order_id,),
+        )
+
+    with pytest.raises(IntegrityError), transaction(engine) as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO order_items "
+            "(order_id, line_no, ai_check) VALUES (?, 2, 'bad')",
+            (order_id,),
+        )
+
+    with pytest.raises(IntegrityError), transaction(engine) as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO order_items "
+            "(order_id, line_no, ai_confirmed) VALUES (?, 3, 2)",
+            (order_id,),
+        )
+
+
+def test_old_db_gets_ai_columns_idempotently(tmp_path):
+    db_path = tmp_path / 'old.db'
+    engine = init_db(db_path)
+    with transaction(engine) as conn:
+        conn.exec_driver_sql('DROP TABLE order_items')
+        conn.exec_driver_sql(
+            "CREATE TABLE order_items ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "order_id INTEGER NOT NULL, line_no INTEGER NOT NULL, "
+            "raw_barcode TEXT, raw_name TEXT, raw_qty TEXT, raw_unit TEXT, "
+            "product_id INTEGER, product_name_snapshot TEXT, "
+            "barcode_snapshot TEXT, ordered_qty INTEGER NOT NULL DEFAULT 0, "
+            "qty_note TEXT, match_method TEXT NOT NULL DEFAULT 'unknown', "
+            "candidate_barcode TEXT, candidate_name TEXT, "
+            "is_removed INTEGER NOT NULL DEFAULT 0)"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO orders (number, created_at) "
+            "VALUES ('OLD-1', '2026-01-01 00:00:00')"
+        )
+        order_id = conn.exec_driver_sql('SELECT last_insert_rowid()').scalar()
+        conn.exec_driver_sql(
+            "INSERT INTO order_items (order_id, line_no, raw_name) "
+            "VALUES (?, 1, 'Мыло')",
+            (order_id,),
+        )
+    engine.dispose()
+
+    engine = init_db(db_path)
+    engine = init_db(db_path)
+    columns = {
+        row['name'] for row in inspect(engine).get_columns('order_items')
+    }
+    assert {'ai_check', 'ai_confirmed'} <= columns
+    with engine.connect() as conn:
+        row = conn.exec_driver_sql(
+            'SELECT ai_check, ai_confirmed FROM order_items'
+        ).one()
+    assert row[0] is None
+    assert row[1] == 0

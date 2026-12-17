@@ -3,7 +3,7 @@
 Позиции создаются вместе с заявкой; `order_id` проставляется здесь,
 чтобы вызывающий не дублировал его в каждой строке.
 """
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 
 from app.data.models import order_items
 
@@ -41,6 +41,40 @@ def update_item(conn, item_id, **fields):
         update(order_items).where(order_items.c.id == item_id).values(**fields)
     )
     return result.rowcount
+
+
+def update_item_ai_confirmed(conn, item_id, confirmed):
+    """Подтвердить (1) или снять подтверждение (0) строки ИИ."""
+    return update_item(
+        conn, item_id, ai_confirmed=1 if confirmed else 0,
+    )
+
+
+def confirm_ai_matched(conn, order_id):
+    """Подтвердить все активные строки ИИ с `ai_check='match'`.
+
+    Возвращает число изменённых строк; уже подтверждённые и удалённые
+    не трогаются.
+    """
+    result = conn.execute(
+        update(order_items)
+        .where(
+            order_items.c.order_id == order_id,
+            order_items.c.ai_check == 'match',
+            order_items.c.ai_confirmed == 0,
+            order_items.c.is_removed == 0,
+        )
+        .values(ai_confirmed=1)
+    )
+    return result.rowcount
+
+
+def count_by_product(conn, product_id):
+    """Сколько позиций заявок ссылается на товар."""
+    return conn.execute(
+        select(func.count()).select_from(order_items)
+        .where(order_items.c.product_id == product_id)
+    ).scalar_one()
 
 
 def delete_items(conn, order_id):

@@ -66,15 +66,24 @@
       return '';
     }
     const list = [];
-    if (item.is_duplicate) list.push('дубликат');
-    if (item.is_barcode_unknown) list.push('ШК не найден');
-    if (item.is_unrecognized && !item.is_barcode_unknown) list.push('не распознано');
-    if (item.is_zero_qty) list.push('нулевое количество');
-    if (item.qty_note) list.push(item.qty_note);
+    if (item.is_ai) {
+      list.push('<span class="ai-badge">распознано ИИ</span>');
+    }
+    if (item.ai_check_label) {
+      const check = item.ai_check || 'none';
+      list.push('<span class="ai-check-badge ai-check-' + esc(check) + '">' +
+        esc(item.ai_check_label) + '</span>');
+    }
+    if (item.is_ai_unconfirmed) {
+      list.push('<span class="problem-badge">требует подтверждения</span>');
+    }
+    if (item.is_duplicate) list.push('<span class="problem-badge">дубликат</span>');
+    if (item.is_barcode_unknown) list.push('<span class="problem-badge">ШК не найден</span>');
+    if (item.is_unrecognized && !item.is_barcode_unknown) list.push('<span class="problem-badge">не распознано</span>');
+    if (item.is_zero_qty) list.push('<span class="problem-badge">нулевое количество</span>');
+    if (item.qty_note) list.push('<span class="problem-badge">' + esc(item.qty_note) + '</span>');
     if (!list.length) return '';
-    return '<span class="badges">' + list.map(function (text) {
-      return '<span class="problem-badge">' + esc(text) + '</span>';
-    }).join('') + '</span>';
+    return '<span class="badges">' + list.join('') + '</span>';
   }
 
   function candidateHtml(item) {
@@ -100,7 +109,13 @@
       return '<button class="btn-icon" data-action="restore" data-item-id="' +
         esc(item.id) + '" title="Вернуть">↩</button>';
     }
-    return '<button class="btn-icon" data-action="choose" data-item-id="' +
+    let confirm = '';
+    if (item.is_ai && !item.ai_confirmed) {
+      confirm = '<button class="btn-icon" data-action="ai-confirm" data-item-id="' +
+        esc(item.id) + '" title="Подтвердить строку ИИ">Подтвердить</button>';
+    }
+    return confirm +
+      '<button class="btn-icon" data-action="choose" data-item-id="' +
       esc(item.id) + '" title="Выбрать товар">✎</button>' +
       '<button class="btn-icon" data-action="remove" data-item-id="' +
       esc(item.id) + '" title="Удалить">✕</button>';
@@ -110,11 +125,16 @@
     const cls = ['item-row'];
     if (item.is_problem && !item.is_removed) cls.push('problem-row');
     if (item.is_removed) cls.push('removed-row');
+    if (item.is_ai) cls.push('ai-row');
+    if (item.is_ai_unconfirmed) cls.push('ai-unconfirmed-row');
 
     let html = '<tr class="' + cls.join(' ') + '" data-item-id="' + esc(item.id) +
       '" data-item-name="' + esc(item.product_name) +
       '" data-item-barcode="' + esc(item.barcode) +
-      '" data-raw-name="' + esc(item.raw_name) + '">';
+      '" data-raw-name="' + esc(item.raw_name) +
+      '" data-is-ai="' + (item.is_ai ? '1' : '0') +
+      '" data-ai-check="' + esc(item.ai_check) +
+      '" data-ai-confirmed="' + (item.ai_confirmed ? '1' : '0') + '">';
     html += '<td class="col-num">' + (index + 1) + '</td>';
     html += '<td class="src-cell">' + (esc(item.raw_name) || '—') + '</td>';
     html += '<td class="src-cell">' + (esc(item.raw_qty) || '—') + '</td>';
@@ -152,6 +172,16 @@
     if (note) note.value = order.note || '';
   }
 
+  function applyAiFilter() {
+    const checkbox = $('ai-only-filter');
+    const onlyAi = !!(checkbox && checkbox.checked);
+    const body = $('items-body');
+    if (!body) return;
+    body.querySelectorAll('tr.item-row').forEach(function (row) {
+      row.hidden = onlyAi && row.dataset.isAi !== '1';
+    });
+  }
+
   function applyState(state, syncHeaderFields) {
     STATE = state;
     const active = document.activeElement;
@@ -160,6 +190,7 @@
 
     const body = $('items-body');
     if (body) body.innerHTML = state.items.map(rowHtml).join('');
+    applyAiFilter();
     const empty = $('empty-order');
     if (empty) empty.hidden = state.items.length > 0;
 
@@ -227,6 +258,8 @@
         openProductModal(btn.closest('.item-row'));
       } else if (action === 'confirm-candidate') {
         mutate('/order/' + CFG.order_id + '/items/' + id + '/confirm-candidate');
+      } else if (action === 'ai-confirm') {
+        mutate('/order/' + CFG.order_id + '/items/' + id + '/ai-confirm');
       }
     });
 
@@ -250,6 +283,22 @@
         event.preventDefault();
         event.target.blur();
       }
+    });
+  }
+
+  /* ---------- Строки ИИ ---------- */
+
+  const aiFilter = $('ai-only-filter');
+  if (aiFilter) {
+    aiFilter.addEventListener('change', applyAiFilter);
+  }
+
+  const aiConfirmMatched = $('ai-confirm-matched');
+  if (aiConfirmMatched) {
+    aiConfirmMatched.addEventListener('click', function () {
+      mutate('/order/' + CFG.order_id + '/ai-confirm-matched').then(function (state) {
+        if (state) showSuccess('Совпавшие строки ИИ подтверждены');
+      });
     });
   }
 

@@ -12,16 +12,13 @@ import base64
 import json
 
 import httpx
-from flask import current_app, has_app_context
+from flask import has_app_context
 
 from app.ai.ean import is_valid_ean13, normalize_barcode
 from app.ai.images import prepare_image
-from app.ai.pdf import DEFAULT_MAX_PAGES, count_pdf_pages, render_pdf_pages
+from app.ai.pdf import count_pdf_pages, render_pdf_pages
 from app.ai.prompt import ROW_KEYS, SYSTEM_PROMPT
-
-DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1'
-DEFAULT_MODEL = 'google/gemini-2.5-flash'
-DEFAULT_TIMEOUT = 45
+from app.services.ai_settings import get_ai_settings
 
 # Каталог передаём компактно и не целиком: 600 позиций достаточно для
 # подсказки, а гигантский промпт только раздувает запрос.
@@ -50,25 +47,19 @@ class AIHttpError(AIError):
     """HTTP-ошибка AI-сервиса (429, 5xx и прочее)."""
 
 
-def _config(key, default=None):
-    """Значение из конфига приложения либо значение по умолчанию."""
-    if has_app_context():
-        value = current_app.config.get(key)
-        if value is not None:
-            return value
-    return default
-
-
 def is_ai_enabled() -> bool:
-    """True, если задан непустой `AI_API_KEY`. Вне контекста — False."""
+    """True, если ИИ-модуль включён и задан ключ. Вне контекста — False."""
     if not has_app_context():
         return False
-    return bool(str(current_app.config.get('AI_API_KEY') or '').strip())
+    settings = get_ai_settings()
+    return bool(settings['enabled'] and str(settings['api_key'] or '').strip())
 
 
 def _require_enabled():
     if not is_ai_enabled():
-        raise AIDisabled('AI-экстрактор выключен: не задан AI_API_KEY')
+        raise AIDisabled(
+            'AI-экстрактор выключен: включите ИИ-модуль и задайте ключ API'
+        )
 
 
 def _post_json(payload, *, engine=None):
@@ -77,10 +68,11 @@ def _post_json(payload, *, engine=None):
     `engine` — необязательный транспорт для тестов:
     `engine(url, headers, payload, timeout) -> dict`.
     """
-    base_url = str(_config('AI_BASE_URL', DEFAULT_BASE_URL)).rstrip('/')
+    settings = get_ai_settings()
+    base_url = str(settings['base_url']).rstrip('/')
     url = f'{base_url}/chat/completions'
-    api_key = str(_config('AI_API_KEY', '') or '').strip()
-    timeout = _config('AI_TIMEOUT', DEFAULT_TIMEOUT)
+    api_key = str(settings['api_key'] or '').strip()
+    timeout = settings['timeout']
     headers = {
         'Authorization': f'Bearer {api_key}',
         'Content-Type': 'application/json',
@@ -157,8 +149,9 @@ def _parse_response(response):
 
 def _call_model(messages, *, engine=None):
     """Собрать payload, отправить запрос и вернуть список сырых строк."""
+    settings = get_ai_settings()
     payload = {
-        'model': str(_config('AI_MODEL', DEFAULT_MODEL)),
+        'model': str(settings['model']),
         'messages': messages,
         'response_format': {'type': 'json_object'},
         'temperature': 0,
@@ -280,7 +273,7 @@ def extract_from_image(path, catalog, *, engine=None):
 def extract_from_pdf(path, catalog, *, engine=None):
     """Извлечь строки из PDF: первые `AI_MAX_PAGES` страниц."""
     _require_enabled()
-    max_pages = int(_config('AI_MAX_PAGES', DEFAULT_MAX_PAGES))
+    max_pages = int(get_ai_settings()['max_pages'])
     pages = render_pdf_pages(path, max_pages)
     if not pages:
         return []

@@ -42,10 +42,35 @@ def create_engine_for_path(db_path) -> Engine:
     return engine
 
 
+def _ensure_order_items_columns(engine):
+    """Идемпотентно добавить поля проверки ИИ в существующую таблицу.
+
+    Миграций в Lite нет: для старой базы колонки добавляются через
+    `ALTER TABLE ADD COLUMN`. CHECK-ограничения получает только новая
+    схема (SQLite не умеет добавлять CHECK к существующей таблице).
+    """
+    with engine.begin() as conn:
+        columns = {
+            row[1] for row in conn.exec_driver_sql(
+                'PRAGMA table_info(order_items)'
+            ).fetchall()
+        }
+        if 'ai_check' not in columns:
+            conn.exec_driver_sql(
+                'ALTER TABLE order_items ADD COLUMN ai_check TEXT'
+            )
+        if 'ai_confirmed' not in columns:
+            conn.exec_driver_sql(
+                'ALTER TABLE order_items ADD COLUMN ai_confirmed '
+                'INTEGER NOT NULL DEFAULT 0'
+            )
+
+
 def init_db(db_path) -> Engine:
     """Создать движок, таблицы и выставить `PRAGMA user_version`."""
     engine = create_engine_for_path(db_path)
     metadata.create_all(engine)
+    _ensure_order_items_columns(engine)
     with engine.begin() as conn:
         conn.exec_driver_sql(f'PRAGMA user_version={SCHEMA_VERSION}')
     return engine

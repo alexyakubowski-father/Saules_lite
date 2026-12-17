@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Выделение области таблицы — {{ filename }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .crop-table .subtitle {
+    color: var(--text-muted); font-size: 13px; margin-bottom: 16px;
+  }
+  .crop-table .hint {
+    font-size: 14px; line-height: 1.6; color: #374151; background: #f9fafb;
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 22px;
+  }
+  .crop-table .hint b { color: var(--text-main); }
+  .crop-table .crop-error {
+    color: #991b1b; font-size: 14px; margin-bottom: 16px;
+    background: #fee2e2; border: 1px solid #fecaca;
+    padding: 10px 12px; border-radius: 8px;
+  }
+  .crop-table .crop-warning {
+    color: #92400e; font-size: 14px; margin-bottom: 16px;
+    background: #fef3c7; border: 1px solid #fde68a;
+    padding: 10px 12px; border-radius: 8px;
+  }
+  .crop-table .page-block { margin-bottom: 26px; }
+  .crop-table .page-title {
+    font-size: 14px; font-weight: 600; margin-bottom: 8px;
+  }
+  .crop-table .page-tools {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .crop-table .mode-btn,
+  .crop-table .btn-reset {
+    padding: 7px 12px; border-radius: 8px; font-size: 13px;
+    border: 1px solid var(--border); background: #fff;
+    color: var(--text-main); cursor: pointer;
+  }
+  .crop-table .mode-btn.active {
+    background: #059669; border-color: #059669; color: #fff;
+  }
+  .crop-table .canvas-wrap {
+    position: relative; display: inline-block; max-width: 100%;
+    border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden;
+    background: #f8fafc; line-height: 0;
+  }
+  .crop-table .canvas-wrap img {
+    display: block; max-width: 100%; height: auto;
+    user-select: none; pointer-events: none;
+  }
+  .crop-table .canvas-wrap canvas {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    cursor: crosshair; touch-action: none;
+  }
+  .crop-table .actions {
+    display: flex; justify-content: space-between; gap: 12px;
+    padding-top: 20px; margin-top: 22px; border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .crop-table .btn {
+    padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500;
+    cursor: pointer; border: 1px solid transparent; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .crop-table .btn-primary { background: #059669; color: #fff; }
+  .crop-table .btn-primary:hover { background: #047857; }
+  .crop-table .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+  .crop-table[hidden],
+  .crop-table [hidden] { display: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card crop-table">
+  <h1 class="page-title">Выделите область таблицы</h1>
+  <div class="subtitle">{{ filename }} · клиент: {{ client_name or '—' }}</div>
+
+  {% if pages_note %}
+    <div class="crop-warning">⚠ {{ pages_note }}</div>
+  {% endif %}
+  {% if error %}
+    <div class="crop-error" role="alert">{{ error }}</div>
+  {% endif %}
+  <div id="crop-error" class="crop-error" hidden></div>
+
+  <div class="hint">
+    Обведите прямоугольником только таблицу с товарами. Шапку документа
+    (название, реквизиты, дату) оставьте за рамкой выделения.<br>
+    Если внутри таблицы есть колонки с ценами или суммами, нажмите
+    <b>«Закрасить колонку»</b> и проведите по ним — эти места будут
+    закрашены и не попадут в распознавание.<br>
+    Модели уходит только выделенная и закрашенная область.
+  </div>
+
+  <form id="crop-form" action="{{ url_for('orders_new.crop_submit') }}"
+        method="post" autocomplete="off">
+    <input type="hidden" name="upload_id" value="{{ upload_id }}">
+    <input type="hidden" name="client_name" value="{{ client_name or '' }}">
+    <input type="hidden" name="shipment_date"
+           value="{{ header_fields.shipment_date or '' }}">
+    <input type="hidden" name="address" value="{{ header_fields.address or '' }}">
+    <input type="hidden" name="note" value="{{ header_fields.note or '' }}">
+    <input type="hidden" name="selection" id="selection-input" value="">
+
+    {% for page in pages %}
+    <div class="page-block" data-page="{{ page.page }}">
+      <div class="page-title">
+        {% if pages|length > 1 %}Страница {{ page.page + 1 }}{% else %}Предпросмотр{% endif %}
+      </div>
+      <div class="page-tools">
+        <button type="button" class="mode-btn active" data-mode="rect"
+                data-page="{{ page.page }}">Выделить таблицу</button>
+        <button type="button" class="mode-btn" data-mode="strip"
+                data-page="{{ page.page }}">Закрасить колонку</button>
+        <button type="button" class="btn-reset"
+                data-page="{{ page.page }}">Сбросить</button>
+      </div>
+      <div class="canvas-wrap" data-page="{{ page.page }}">
+        <img src="{{ page.preview_url }}" alt="Предпросмотр {{ filename }}"
+             data-page="{{ page.page }}">
+        <canvas data-page="{{ page.page }}"></canvas>
+      </div>
+    </div>
+    {% endfor %}
+
+    <div class="actions">
+      <a class="btn" href="{{ cancel_url }}">Отмена</a>
+      <button type="submit" class="btn btn-primary" id="crop-submit">
+        Распознать с помощью ИИ →
+      </button>
+    </div>
+  </form>
+</div>
+
+<script id="crop-data" type="application/json">{{ crop_data|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/crop_table.js') }}"></script>
+{% endblock %}

@@ -3,7 +3,7 @@
 Время и адреса передаются снаружи; модуль не читает файлы и не пишет
 события.
 """
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 
 from app.data.models import locations, products
 
@@ -66,6 +66,31 @@ def insert_or_update(conn, *, barcode, name, group_name=None,
         update(products).where(products.c.id == current.id).values(**values)
     )
     return False, current.id
+
+
+def insert_product(conn, *, barcode, name, group_name=None,
+                   subgroup_name=None, packing=None, location_id=None):
+    """Вставить новый товар (без обновления существующего). Вернуть id."""
+    result = conn.execute(
+        insert(products).values(
+            barcode=barcode,
+            name=name,
+            group_name=group_name,
+            subgroup_name=subgroup_name,
+            packing=packing,
+            location_id=location_id,
+            is_active=1,
+        )
+    )
+    return result.inserted_primary_key[0]
+
+
+def delete_product(conn, product_id):
+    """Удалить товар по id. Вернуть число удалённых строк."""
+    result = conn.execute(
+        delete(products).where(products.c.id == product_id)
+    )
+    return result.rowcount
 
 
 def set_location(conn, product_id, location_id):

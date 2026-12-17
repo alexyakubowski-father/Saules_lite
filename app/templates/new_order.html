@@ -24,6 +24,11 @@
     border: none; border-top: 1px solid var(--border); margin: 26px 0 22px;
   }
   .new-order .section-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .new-order .form-error {
+    margin-bottom: 16px; padding: 10px 12px; border-radius: 8px;
+    background: #fee2e2; border: 1px solid #fecaca; color: #991b1b;
+    font-size: 14px;
+  }
 </style>
 {% endblock %}
 
@@ -34,12 +39,17 @@
     Укажите клиента и загрузите файл. Дата, адрес и примечание не обязательны.
   </p>
 
+  {% if error %}
+  <div class="form-error" role="alert">{{ error }}</div>
+  {% endif %}
+
   <form action="{{ url_for('orders_new.upload') }}" method="post"
         enctype="multipart/form-data" autocomplete="off">
     <div class="form-row">
       <label class="form-label" for="client-input">Клиент</label>
       <input type="text" name="client_name" id="client-input" class="form-input"
-             list="client-list" placeholder="Название клиента">
+             list="client-list" placeholder="Название клиента"
+             value="{{ prefill.client_name or '' }}">
       <datalist id="client-list">
         {% for name in clients %}
           <option value="{{ name }}"></option>
@@ -49,19 +59,20 @@
 
     <div class="form-row">
       <label class="form-label" for="ship-date">Дата отгрузки</label>
-      <input type="date" name="shipment_date" id="ship-date" class="form-input">
+      <input type="date" name="shipment_date" id="ship-date" class="form-input"
+             value="{{ prefill.shipment_date or '' }}">
     </div>
 
     <div class="form-row">
       <label class="form-label" for="address-input">Адрес доставки</label>
       <input type="text" name="address" id="address-input" class="form-input"
-             placeholder="Адрес">
+             placeholder="Адрес" value="{{ prefill.address or '' }}">
     </div>
 
     <div class="form-row">
       <label class="form-label" for="note-input">Примечание</label>
       <textarea name="note" id="note-input" class="form-textarea"
-                placeholder="Детали, важные при доставке"></textarea>
+                placeholder="Детали, важные при доставке">{{ prefill.note or '' }}</textarea>
     </div>
 
     <div class="form-row">
@@ -79,8 +90,10 @@
     <div class="form-row">
       <label class="form-label" for="raw-text">Вставить текст сообщения</label>
       <textarea name="raw_text" id="raw-text" class="form-textarea"
-                placeholder="Текст заявки из мессенджера — AI разберёт его в позиции"></textarea>
+                placeholder="Текст заявки из мессенджера — AI разберёт его в позиции">{{ prefill.raw_text or '' }}</textarea>
     </div>
+    {% elif prefill.raw_text %}
+    <input type="hidden" name="raw_text" value="{{ prefill.raw_text }}">
     {% endif %}
 
     <div class="actions">

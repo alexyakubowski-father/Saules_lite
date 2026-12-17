@@ -15,7 +15,7 @@
   - `app/blueprints/orders_new.py` (`/order/new`, `/order/upload`, `/order/from-text`, `/order/create`, `/order/<id>`)
   - шаблоны `new_order.html`, `map_columns.html`, `order_stub.html`, `app/static/js/map_columns.js`
   - тесты: `test_order_create`, `test_order_upload` (15 passed)
-  - известное отклонение: картинки сохраняются локальным хелпером, т.к. `app/uploads.py` не разрешает расширения изображений (вернуться в Блоке 6)
+  - ~~известное отклонение: картинки сохраняются локальным хелпером, т.к. `app/uploads.py` не разрешает расширения изображений~~ (закрыто в Блоке 9: расширения изображений добавлены в `ALLOWED_EXTENSIONS`)
 - [x] **Блок 4.** Экран доводки (таблица «Было → Стало», «Запомнить соответствие», split-view исходника, жёсткие блокеры)
   - `app/services/order_edit.py` (`_state`, правки, `confirm_candidate`, `search_products`)
   - `app/blueprints/orders.py` (`/order/<id>`, правки позиций/шапки, `/catalog`, `/source`)
@@ -32,3 +32,25 @@
   - `.env.example`, `README.md` в корне
   - тесты: `test_deploy_files` (16 passed); полный прогон — **296 passed**
   - E2E-проверка: каталог → разбор xlsx → заявка → блокеры → лист отбора → экспорт
+- [x] **Блок 7.** Окно настроек `/settings`: каталог (добавление/удаление) и ИИ-модуль
+  - таблица `settings`, `app/data/settings.py`, `app/services/ai_settings.py`
+  - `app/blueprints/settings.py`, `app/templates/settings.html`, ссылка в `base.html`
+  - экстрактор берёт настройки из БД с fallback на env; модель по умолчанию `google/gemini-3.8-flash`
+  - тесты: `test_settings`; полный прогон — **354 passed**
+  - известное ограничение: нет авторизации/ролей и CSRF (внешний `basic_auth`)
+- [x] **Блок 8.** Проверка ИИ: поля `ai_check`/`ai_confirmed`, строгая сверка названий, fallback табличных файлов и экран «Что уйдёт в ИИ»
+  - `app/data/models.py` (`ai_check`, `ai_confirmed` + CHECK), `app/data/db.py` (идемпотентное `ALTER TABLE` для старой базы)
+  - `app/services/orders.py` (`_names_match`, `_find_name_candidate`, `build_items_from_ai` с `ai_check`)
+  - `app/services/ai_fallback.py` (`table_columns`, `table_preview`, `extract_table_text`)
+  - `app/blueprints/orders_new.py` (fallback, `/order/ai-confirm`, `/order/ai-send`, сохранение полей формы)
+  - шаблоны `new_order.html`, `ai_confirm.html`, `app/static/js/ai_confirm.js`
+  - тесты: `test_ai_fallback`, `test_db_schema`; полный прогон — **386 passed**
+  - известное ограничение: CHECK-ограничения новых полей добавляются только в новую схему; в существующей базе колонки добавляются без CHECK
+- [x] **Блок 9.** Выделение области таблицы для сканов/фото и подтверждение строк ИИ
+  - `app/ai/crop.py` (чистые функции обрезки/закрашивания), `app/uploads.py` (изображения в `ALLOWED_EXTENSIONS`)
+  - `app/blueprints/orders_new.py` (`/order/crop/<upload_id>/preview`, `/order/crop`, поток изображений и скан-PDF)
+  - `app/templates/crop_table.html`, `app/static/js/crop_table.js`
+  - `app/services/order_edit.py` (`confirm_item`, `confirm_all_matched`, пометки `ai_check`/`ai_confirmed`), `app/data/order_items.py`
+  - `app/domain/validation.py` (блокер `ai_unconfirmed`), `app/blueprints/orders.py` (маршруты подтверждения)
+  - `order_draft.html` + `order_draft.js` (пометки ИИ, фильтр, подтверждение)
+  - тесты: `test_ai_crop`, `test_ai_review`; полный прогон — **426 passed**
